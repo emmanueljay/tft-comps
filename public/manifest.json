@@ -1,0 +1,19 @@
+{
+  "name": "TFTactics Foldable Companion",
+  "short_name": "TFT Comps",
+  "description": "Ultra-compact early-game scanner and TFTactics.gg final comp companion optimized for foldable phones.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b141e",
+  "theme_color": "#0b141e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "tft-foldable-companion",
+  "version": "1.0.0",
+  "description": "Ultra-compact, foldable-first TFTactics.gg live team comps companion PWA",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "build:data": "node scripts/build-data.mjs",
+    "test:parser": "node -e \"import('./lib/tftactics.js').then(m => m.getLiveComps({ forceRefresh: true })).then(d => console.log({ meta: d.meta, comps: d.comps.length, champs: Object.keys(d.champions).length, unlockable: Object.values(d.champions).filter(c => c.unlock).length, items: Object.keys(d.items).length, firstComp: d.comps[0]?.name }))\""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

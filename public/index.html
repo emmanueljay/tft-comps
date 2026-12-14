@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b141e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TFT Comps" />
+  <title>TFT Comps · Foldable Companion</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Sticky Slim Top Header -->
+    <header id="top-bar" class="top-bar">
+      <div class="top-bar-row">
+        <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to Early Comps">
+          <img src="./icon.svg" alt="TFT" class="brand-logo" />
+          <div class="brand-meta">
+            <span class="brand-title">TFT Comps</span>
+            <span id="patch-badge" class="patch-badge">Loading...</span>
+          </div>
+        </div>
+
+        <div class="search-wrap" id="search-wrap">
+          <input
+            id="search-input"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search champ, 3g, comp..."
+            aria-label="Search champions or comps"
+          />
+          <button id="search-clear" class="search-clear hidden" type="button" aria-label="Clear search">✕</button>
+        </div>
+
+        <div class="top-controls">
+          <div class="seg-group" role="group" aria-label="Tier filter" id="tier-filter-group">
+            <button type="button" class="seg-btn active" data-tier="SA">S+A</button>
+            <button type="button" class="seg-btn" data-tier="S">S</button>
+            <button type="button" class="seg-btn" data-tier="A">A</button>
+          </div>
+
+          <div class="seg-group" role="group" aria-label="Item display mode" id="item-mode-group">
+            <button type="button" class="seg-btn active" data-item-mode="completed" title="Show core final items">Items</button>
+            <button type="button" class="seg-btn" data-item-mode="components" title="Show base component shopping list">Parts</button>
+          </div>
+
+          <button type="button" id="sync-btn" class="icon-btn" title="Force refresh from tftactics.gg" aria-label="Refresh live data">
+            <span id="sync-icon">↻</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Upgrade #1: Pinned Active Comp Quick-Resume Bar (shown in View 1 when a comp is pinned) -->
+      <div id="pinned-bar" class="pinned-bar hidden">
+        <button type="button" id="pinned-resume-btn" class="pinned-resume-btn">
+          <span class="pin-dot">📌</span>
+          <span id="pinned-bar-label" class="pinned-bar-label">Active Comp</span>
+          <span class="pinned-bar-cta">Open Board →</span>
+        </button>
+        <button type="button" id="pinned-unpin-btn" class="pinned-unpin-btn" title="Unpin comp" aria-label="Unpin active comp">✕</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace (adapts automatically between Folded single-view & Unfolded 2-col / Split-pane!) -->
+    <main id="workspace" class="workspace">
+      <!-- VIEW 1: Ultra-Compact Early-Game Opener Scanner -->
+      <section id="view-1" class="view-1" aria-label="Early game opener compositions">
+        <div id="status-banner" class="status-banner hidden"></div>
+        <div id="comp-grid" class="comp-grid">
+          <div class="loading-state">
+            <div class="spinner"></div>
+            <div>Syncing live meta from tftactics.gg…</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Mid/Late-Game Final Comp Detail (TFTactics.gg Layout) -->
+      <section id="view-2" class="view-2 hidden" aria-label="Final composition details"></section>
+    </main>
+
+    <!-- Upgrade #4: Inline Champion / Unlock & Item Recipe Bottom Sheet (never navigates away!) -->
+    <div id="sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-panel" id="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div id="sheet-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
