@@ -11,7 +11,7 @@ import {
   TFT_STATS_SITES,
   calculateRollOdds,
   getStageCoachAdvice,
-} from './game-rules.js';
+} from './game-rules.js?v=2.1';
 
 const UNLOCK_ICON_URL = 'https://sunderarmor.com/BETA/icon-unlock.png';
 const CORE_COMPONENTS = [

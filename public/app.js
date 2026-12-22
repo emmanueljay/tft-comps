@@ -9,7 +9,9 @@ import {
   renderMySpotView,
   renderToolsView,
   shortPlaystyle,
-} from './js/render-views.js';
+} from './js/render-views.js?v=2.1';
+
+window.__TFT_APP_BOOTED__ = true;
 
 const UNLOCK_ICON_URL = 'https://sunderarmor.com/BETA/icon-unlock.png';
 const STORAGE_KEYS = {
@@ -996,10 +998,18 @@ document.addEventListener('keydown', (e) => {
 // Responsive layout refresh on fold/unfold or iPad Split View resize!
 window.addEventListener('resize', () => renderAll());
 
-// Register PWA Service Worker
+// Register PWA Service Worker & auto-refresh cleanly when a new version activates
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !sessionStorage.getItem('tft_sw_reloaded_v4')) {
+        sessionStorage.setItem('tft_sw_reloaded_v4', '1');
+        location.reload();
+      }
+      hadController = true;
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 

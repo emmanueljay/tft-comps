@@ -1,24 +1,36 @@
-const CACHE_NAME = 'tft-companion-v3';
+const CACHE_NAME = 'tft-companion-v4';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './js/game-rules.js',
-  './js/render-views.js',
+  './styles.css?v=2.1',
+  './app.js?v=2.1',
+  './js/game-rules.js?v=2.1',
+  './js/render-views.js?v=2.1',
   './manifest.json',
   './icon.svg',
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          STATIC_ASSETS.map((url) =>
+            fetch(new Request(url, { cache: 'no-cache' }))
+              .then((res) => (res.ok ? cache.put(url, res) : null))
+              .catch(() => null)
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
+    caches
+      .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
@@ -29,11 +41,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first bypassing HTTP max-age=600 cache so GitHub Pages updates immediately
   const isDataReq = url.pathname.endsWith('/api/comps') || url.pathname.endsWith('/data/comps.json');
   if (isDataReq) {
     const cacheKey = new Request(url.origin + url.pathname);
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((res) => {
           if (res.ok) {
             const clone = res.clone();
@@ -47,7 +60,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const clone = res.clone();
