@@ -1,7 +1,7 @@
 {
-  "name": "TFTactics Foldable Companion",
-  "short_name": "TFT Comps",
-  "description": "Ultra-compact early-game scanner and TFTactics.gg final comp companion optimized for foldable phones.",
+  "name": "TFT Coach · Live Meta & In-Game Companion",
+  "short_name": "TFT Coach",
+  "description": "Live multi-source TFT companion (TFTactics + MetaTFT 40M+ games) with My Spot matcher, Stage Coach, Odds Calculator, and 4x7 flippable board built for iPad Split View and iPhone Duo.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

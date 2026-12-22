@@ -1,19 +1,76 @@
+import {
+  avpClass,
+  esc,
+  formatGames,
+  imgTag,
+  renderBadgeTag,
+  renderBoardCockpit,
+  renderCoachView,
+  renderMySpotView,
+  renderToolsView,
+  shortPlaystyle,
+} from './js/render-views.js';
+
 const UNLOCK_ICON_URL = 'https://sunderarmor.com/BETA/icon-unlock.png';
 const STORAGE_KEYS = {
   PINNED: 'tft_companion_pinned_comp',
   ITEM_MODE: 'tft_companion_item_mode',
   SPLIT_MODE: 'tft_companion_split_mode',
-  CACHED_PAYLOAD: 'tft_companion_last_payload',
+  SORT_BY: 'tft_companion_sort_by',
+  ACTIVE_STAGE: 'tft_companion_active_stage',
+  CHECKED_ITEMS: 'tft_companion_checked_items',
+  UNLOCKED: 'tft_companion_unlocked',
+  MY_SPOT: 'tft_companion_my_spot',
+  CACHED_PAYLOAD: 'tft_companion_last_payload_v2',
 };
+
+function loadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const savedSpot = loadJson(STORAGE_KEYS.MY_SPOT, {});
 
 const state = {
   data: null,
-  tierFilter: 'SA', // 'SA' | 'S' | 'A' | 'ALL'
-  itemMode: localStorage.getItem(STORAGE_KEYS.ITEM_MODE) || 'completed', // 'completed' | 'components'
+  activeTab: 'comps', // 'comps' | 'spot' | 'board' | 'tools' | 'coach'
+  tierFilter: 'SA', // 'SA' | 'S' | 'ALL'
+  styleFilter: 'ALL', // 'ALL' | 'FAST' | 'REROLL' | 'OPEN' | 'GEMS'
+  sortBy: localStorage.getItem(STORAGE_KEYS.SORT_BY) || 'avp', // 'avp' | 'top4' | 'win' | 'tier'
+  itemMode: localStorage.getItem(STORAGE_KEYS.ITEM_MODE) || 'completed',
   searchQuery: '',
   activeCompId: null,
   pinnedCompId: localStorage.getItem(STORAGE_KEYS.PINNED) || null,
   splitMode: localStorage.getItem(STORAGE_KEYS.SPLIT_MODE) === '1',
+  activeStage: localStorage.getItem(STORAGE_KEYS.ACTIVE_STAGE) || '3-2',
+  boardFlipped: false,
+  checkedItemsByComp: loadJson(STORAGE_KEYS.CHECKED_ITEMS, {}),
+  unlockedByComp: loadJson(STORAGE_KEYS.UNLOCKED, {}),
+  // My Spot live state
+  myComponents: savedSpot.myComponents || {},
+  myChamps: Array.isArray(savedSpot.myChamps) ? savedSpot.myChamps : [],
+  myEncounter: savedSpot.myEncounter || '',
+  spotChampSearch: '',
+  // Tools & Coach sub-tabs
+  toolsTab: 'odds',
+  coachTab: 'laws',
+  selectedBaseItem: 'B.F. Sword',
+  augmentQuery: '',
+  augmentTier: 'ALL',
+  augmentCat: 'ALL',
+  oddsCalc: { level: 8, cost: 4, copiesOwned: 0, copiesScouted: 0, targetCopies: 3 },
   syncing: false,
 };
 
@@ -21,9 +78,13 @@ const state = {
 const dom = {
   brandHome: document.getElementById('brand-home'),
   patchBadge: document.getElementById('patch-badge'),
+  searchWrap: document.getElementById('search-wrap'),
   searchInput: document.getElementById('search-input'),
   searchClear: document.getElementById('search-clear'),
+  filterBar: document.getElementById('filter-bar'),
   tierGroup: document.getElementById('tier-filter-group'),
+  styleGroup: document.getElementById('style-filter-group'),
+  sortSelect: document.getElementById('sort-select'),
   itemModeGroup: document.getElementById('item-mode-group'),
   syncBtn: document.getElementById('sync-btn'),
   syncIcon: document.getElementById('sync-icon'),
@@ -33,30 +94,19 @@ const dom = {
   pinnedUnpinBtn: document.getElementById('pinned-unpin-btn'),
   workspace: document.getElementById('workspace'),
   statusBanner: document.getElementById('status-banner'),
-  view1: document.getElementById('view-1'),
+  panePrimary: document.getElementById('pane-primary'),
+  viewComps: document.getElementById('view-comps'),
   compGrid: document.getElementById('comp-grid'),
-  view2: document.getElementById('view-2'),
+  viewSpot: document.getElementById('view-spot'),
+  viewBoard: document.getElementById('view-board'),
+  viewTools: document.getElementById('view-tools'),
+  viewCoach: document.getElementById('view-coach'),
+  bottomNav: document.getElementById('bottom-nav'),
+  spotDot: document.getElementById('spot-dot'),
+  boardPinDot: document.getElementById('board-pin-dot'),
   sheetBackdrop: document.getElementById('sheet-backdrop'),
   sheetContent: document.getElementById('sheet-content'),
 };
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function shortPlaystyle(playstyle) {
-  if (!playstyle) return '';
-  return playstyle
-    .replace(/^Slow Roll\s*/i, 'Roll ')
-    .replace(/\((\d+)\)/, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 function getChamp(name) {
   return (
@@ -67,6 +117,11 @@ function getChamp(name) {
       type: [],
       unlock: null,
       recommendedItems: [],
+      role: 'Flex',
+      roleFull: '',
+      roleRule: '',
+      skill: null,
+      stats: null,
       img: '',
       fallbackImg: '',
     }
@@ -78,8 +133,11 @@ function getItem(name) {
     state.data?.items?.[name] || {
       name,
       isComponent: false,
+      isCraftable: false,
       combine: [],
       bonus: '',
+      tags: [],
+      stats: null,
       img: '',
     }
   );
@@ -94,10 +152,7 @@ function traitImgUrl(name) {
   return `https://sunderarmor.com/icons/${clean}.png`;
 }
 
-function imgTag(src, fallback, alt, cls = '') {
-  const fbAttr = fallback ? ` onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='${esc(fallback)}';}"` : '';
-  return `<img src="${esc(src)}" alt="${esc(alt)}" class="${cls}" loading="lazy" decoding="async"${fbAttr} />`;
-}
+const helpers = { getChamp, getItem };
 
 // ==================== DATA FETCHING ====================
 const IS_STATIC_HOST = location.hostname.endsWith('.github.io');
@@ -111,7 +166,6 @@ async function fetchCompsPayload(forceRefresh) {
     return res.json();
   }
 
-  // Dynamic server (local Node, Vercel, Cloudflare Pages) with automatic static fallback
   try {
     const apiUrl = forceRefresh ? `./api/comps?refresh=1&${bust}` : './api/comps';
     const res = await fetch(apiUrl, forceRefresh ? { cache: 'no-store' } : undefined);
@@ -120,7 +174,7 @@ async function fetchCompsPayload(forceRefresh) {
       return await res.json();
     }
   } catch {
-    // Fall through to static snapshot if running on any static server
+    // Fall through to static snapshot
   }
 
   const staticRes = await fetch(`./data/comps.json?${bust}`, { cache: 'no-store' });
@@ -138,32 +192,22 @@ async function loadComps({ forceRefresh = false } = {}) {
     if (!payload || !Array.isArray(payload.comps)) {
       throw new Error('Unexpected API payload');
     }
-
     state.data = payload;
-    try {
-      localStorage.setItem(STORAGE_KEYS.CACHED_PAYLOAD, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota errors
-    }
-
+    saveJson(STORAGE_KEYS.CACHED_PAYLOAD, payload);
     onDataLoaded();
   } catch (err) {
     console.error('Failed to sync live comps:', err);
     if (!state.data) {
-      const cached = localStorage.getItem(STORAGE_KEYS.CACHED_PAYLOAD);
-      if (cached) {
-        try {
-          state.data = JSON.parse(cached);
-          onDataLoaded();
-          showStatus('Offline or sync failed — showing last cached TFTactics snapshot.');
-          return;
-        } catch {
-          // fall through
-        }
+      const cached = loadJson(STORAGE_KEYS.CACHED_PAYLOAD, null);
+      if (cached && Array.isArray(cached.comps)) {
+        state.data = cached;
+        onDataLoaded();
+        showStatus('Offline or sync failed — showing last cached snapshot.');
+        return;
       }
       dom.compGrid.innerHTML = `
         <div class="loading-state">
-          <div>Could not load live data from tftactics.gg (${esc(err.message)}).</div>
+          <div>Could not load live meta data (${esc(err.message)}).</div>
           <button type="button" class="back-btn" id="retry-load-btn">Retry Sync</button>
         </div>
       `;
@@ -184,42 +228,47 @@ function showStatus(msg) {
 
 function onDataLoaded() {
   const { meta, comps } = state.data;
-  dom.patchBadge.textContent = `Set ${meta.set} · ${meta.patch}`;
+  const gamesTag = meta.metaTftGames ? ` · ${formatGames(meta.metaTftGames)}` : '';
+  dom.patchBadge.textContent = `S${meta.set} · ${meta.patch}${gamesTag}`;
   if (meta.fetchedAt) {
     const syncedStr = new Date(meta.fetchedAt).toLocaleString();
-    dom.patchBadge.title = `Last synced from tftactics.gg: ${syncedStr}`;
-    dom.syncBtn.title = `Refresh data (Last synced: ${syncedStr})`;
+    dom.patchBadge.title = `Sources: ${(meta.sources || []).join(' + ')} | Synced: ${syncedStr}`;
+    dom.syncBtn.title = `Force refresh live data (Last synced: ${syncedStr})`;
   }
 
-  // Validate pinned comp still exists in current patch
   if (state.pinnedCompId && !comps.some((c) => c.id === state.pinnedCompId)) {
     state.pinnedCompId = null;
     localStorage.removeItem(STORAGE_KEYS.PINNED);
   }
 
-  // Handle initial route: hash -> pinned comp auto-resume (#1) -> View 1
   if (!state.activeCompId) {
     const hashComp = location.hash.replace(/^#\/?/, '').trim();
     if (hashComp && comps.some((c) => c.id === hashComp)) {
       state.activeCompId = hashComp;
+      state.activeTab = 'board';
     } else if (state.pinnedCompId) {
-      // Upgrade #1: returning to Chrome while mid-game auto-opens your pinned comp!
       state.activeCompId = state.pinnedCompId;
+      state.activeTab = 'board';
     }
   }
 
+  dom.sortSelect.value = state.sortBy;
   renderAll();
 }
 
-// ==================== RENDERING: VIEW 1 (ULTRA-COMPACT) ====================
+// ==================== TAB 1: COMP SCANNER ====================
 function getFilteredComps() {
   if (!state.data) return [];
   const q = state.searchQuery.trim().toLowerCase();
 
-  return state.data.comps.filter((comp) => {
+  const filtered = state.data.comps.filter((comp) => {
     if (state.tierFilter === 'SA' && comp.tier !== 'S' && comp.tier !== 'A') return false;
     if (state.tierFilter === 'S' && comp.tier !== 'S') return false;
-    if (state.tierFilter === 'A' && comp.tier !== 'A') return false;
+
+    if (state.styleFilter === 'FAST' && comp.playstyleKey !== 'fast8' && comp.playstyleKey !== 'fast9') return false;
+    if (state.styleFilter === 'REROLL' && !comp.playstyleKey?.startsWith('reroll')) return false;
+    if (state.styleFilter === 'OPEN' && (comp.stats?.pick == null || comp.stats.pick > 0.18 || (comp.stats.avp ?? 5) > 4.45)) return false;
+    if (state.styleFilter === 'GEMS' && comp.badge !== 'gem' && comp.badge !== 'hot' && comp.badge !== 'emerging') return false;
 
     if (!q) return true;
     const haystack = [
@@ -235,14 +284,34 @@ function getFilteredComps() {
 
     return haystack.includes(q);
   });
+
+  filtered.sort((a, b) => {
+    if (state.sortBy === 'avp') {
+      const avpA = a.stats?.avp ?? (a.tierNum === 1 ? 4.25 : 4.55);
+      const avpB = b.stats?.avp ?? (b.tierNum === 1 ? 4.25 : 4.55);
+      if (avpA !== avpB) return avpA - avpB;
+    } else if (state.sortBy === 'top4') {
+      const tA = a.stats?.top4 ?? 50;
+      const tB = b.stats?.top4 ?? 50;
+      if (tA !== tB) return tB - tA;
+    } else if (state.sortBy === 'win') {
+      const wA = a.stats?.win ?? 10;
+      const wB = b.stats?.win ?? 10;
+      if (wA !== wB) return wB - wA;
+    }
+    if (a.tierNum !== b.tierNum) return a.tierNum - b.tierNum;
+    return a.name.localeCompare(b.name);
+  });
+
+  return filtered;
 }
 
-function renderView1() {
+function renderCompsTab() {
   if (!state.data) return;
   const list = getFilteredComps();
 
   if (list.length === 0) {
-    dom.compGrid.innerHTML = `<div class="loading-state">No compositions match "${esc(state.searchQuery)}".</div>`;
+    dom.compGrid.innerHTML = `<div class="loading-state">No compositions match your current filter.</div>`;
     return;
   }
 
@@ -250,8 +319,8 @@ function renderView1() {
     .map((comp) => {
       const isPinned = comp.id === state.pinnedCompId;
       const isActive = comp.id === state.activeCompId;
+      const st = comp.stats;
 
-      // Early 5 champions
       const earlyHtml = comp.earlyComp
         .map((champName) => {
           const ch = getChamp(champName);
@@ -270,16 +339,24 @@ function renderView1() {
         })
         .join('');
 
-      // Mid-comp 3-cost blue units pill (if any)
       const blueHtml =
         comp.midBlueUnits.length > 0
-          ? `<span class="blue-mid-pill" title="3-cost mid-comp units: ${esc(comp.midBlueUnits.join(', '))}">
+          ? `<span class="blue-mid-pill" title="3-cost mid-comp pivots: ${esc(comp.midBlueUnits.join(', '))}">
                <span class="blue-dot"></span>
                <span>${esc(comp.midBlueUnits.join(' · '))}</span>
              </span>`
           : '';
 
-      // Item List (either Final Completed Items or Aggregated Base Components)
+      const statsStrip = st
+        ? `<span class="row-stats-pill ${avpClass(st.avp)}" title="MetaTFT live (${formatGames(st.games)} games): ${st.avp} AVP, ${st.top4}% Top 4, ${st.win}% Win, ${st.pick} pick/lobby">
+             <strong>${st.avp.toFixed(2)}</strong>
+             <span class="rs-sep">·</span>
+             <span>${Math.round(st.top4)}%</span>
+             <span class="rs-sep">·</span>
+             <span class="rs-win">${st.win.toFixed(0)}%W</span>
+           </span>`
+        : '';
+
       let itemsHtml = '';
       if (state.itemMode === 'completed') {
         itemsHtml = comp.completedItems
@@ -307,12 +384,18 @@ function renderView1() {
       }
 
       return `
-        <article class="comp-row ${isPinned ? 'is-pinned' : ''} ${isActive ? 'is-active' : ''}" data-open-comp="${esc(comp.id)}">
+        <article class="comp-row ${isPinned ? 'is-pinned' : ''} ${isActive ? 'is-active' : ''} ${comp.badge === 'trap' ? 'is-trap' : ''}" data-open-comp="${esc(comp.id)}">
           <div class="row-head">
             <span class="tier-pill tier-${esc(comp.tier)}">${esc(comp.tier)}</span>
             <span class="row-title">${isPinned ? '📌 ' : ''}${esc(comp.name)}</span>
+            ${renderBadgeTag(comp.badge)}
+            ${statsStrip}
+          </div>
+          <div class="row-sub">
             ${comp.playstyle ? `<span class="playstyle-chip">${esc(shortPlaystyle(comp.playstyle))}</span>` : ''}
             ${blueHtml}
+            ${st?.pick != null && st.pick >= 0.32 ? `<span class="contest-micro high">🔥 ${st.pick}</span>` : ''}
+            ${st?.pick != null && st.pick <= 0.12 ? `<span class="contest-micro low">Open</span>` : ''}
           </div>
           <div class="row-body">
             <div class="early-strip">${earlyHtml}</div>
@@ -325,287 +408,7 @@ function renderView1() {
     .join('');
 }
 
-// ==================== RENDERING: VIEW 2 (TFTACTICS FINAL COMP) ====================
-function renderView2() {
-  if (!state.data || !state.activeCompId) {
-    dom.view2.innerHTML = '';
-    return;
-  }
-
-  const comp = state.data.comps.find((c) => c.id === state.activeCompId);
-  if (!comp) return;
-
-  const isPinned = comp.id === state.pinnedCompId;
-
-  // Final 8-unit Roster (TFTactics top strip)
-  const rosterHtml = comp.finalComp
-    .map((u) => {
-      const ch = getChamp(u.name);
-      const starHtml = u.level >= 3 ? `<span class="star3-badge">★★★</span>` : '';
-      const lockHtml = ch.unlock
-        ? `<span class="lock-badge" title="Unlockable Set ${state.data.meta.set} champion"><img src="${UNLOCK_ICON_URL}" alt="Unlock" /></span>`
-        : '';
-      const itemsRow =
-        u.items.length > 0
-          ? `<div class="v2-unit-items">
-               ${u.items
-                 .map((itemName) => {
-                   const it = getItem(itemName);
-                   return `<img src="${esc(it.img)}" alt="${esc(itemName)}" title="${esc(itemName)}" data-item-info="${esc(itemName)}" loading="lazy" />`;
-                 })
-                 .join('')}
-             </div>`
-          : '';
-
-      return `
-        <div class="v2-unit" data-champ-info="${esc(ch.name)}">
-          <div class="v2-unit-box cost-${ch.cost}">
-            ${starHtml}
-            ${lockHtml}
-            ${imgTag(ch.img, ch.fallbackImg, ch.name, 'portrait')}
-          </div>
-          ${itemsRow}
-          <div class="v2-unit-name">${esc(ch.name)}</div>
-        </div>
-      `;
-    })
-    .join('');
-
-  // Early Comp section
-  const earlyHtml = comp.earlyComp
-    .map((name) => {
-      const ch = getChamp(name);
-      const lockHtml = ch.unlock
-        ? `<span class="lock-badge"><img src="${UNLOCK_ICON_URL}" alt="Unlock" /></span>`
-        : '';
-      return `
-        <div class="v2-early-unit" data-champ-info="${esc(ch.name)}">
-          <div class="mini-champ-box cost-${ch.cost}">
-            ${imgTag(ch.img, ch.fallbackImg, ch.name, 'portrait')}
-            ${lockHtml}
-          </div>
-          <div class="mini-champ-name">${esc(ch.name)}</div>
-        </div>
-      `;
-    })
-    .join('');
-
-  // Traits section (with readable labels!)
-  const traitsHtml = comp.traits
-    .map(
-      (t) => `
-      <div class="trait-badge rank-${esc(t.rank)}">
-        <span class="trait-hex-icon"><img src="${esc(t.img)}" alt="${esc(t.name)}" loading="lazy" /></span>
-        <span class="trait-count">${t.count}</span>
-        <span>${esc(t.name)}</span>
-      </div>
-    `
-    )
-    .join('');
-
-  // Carousel section + total base parts summary
-  const carouselHtml = comp.carousel
-    .map((step, i) => {
-      const baseIt = getItem(step.component);
-      const fullIt = getItem(step.item);
-      return `
-        <div class="carousel-step">
-          <div class="carousel-pair" data-item-info="${esc(step.item)}" title="${esc(step.component)} → ${esc(step.item)}">
-            ${imgTag(baseIt.img, '', step.component, 'base-img')}
-            ${imgTag(fullIt.img, '', step.item, 'target-img')}
-          </div>
-          ${i < comp.carousel.length - 1 ? `<span class="carousel-arrow">›</span>` : ''}
-        </div>
-      `;
-    })
-    .join('');
-
-  const partsSummaryHtml = comp.baseComponents
-    .map((bc) => {
-      const it = getItem(bc.name);
-      return `
-        <button type="button" class="part-chip" data-item-info="${esc(bc.name)}" title="${bc.count}× ${esc(bc.name)}">
-          ${imgTag(it.img, '', bc.name)}
-          <span class="part-count">×${bc.count}</span>
-        </button>
-      `;
-    })
-    .join('');
-
-  // Options section (Lv. 9 & Swaps)
-  const optionsHtml = comp.options
-    .map((opt) => {
-      const outHtml =
-        opt.type === 'lv9'
-          ? `<span class="lv9-pill">LV. 9</span>`
-          : opt.out
-              .map((name) => {
-                const ch = getChamp(name);
-                return `
-                  <div class="mini-champ" data-champ-info="${esc(ch.name)}" style="cursor:pointer">
-                    <div class="mini-champ-box cost-${ch.cost}">
-                      ${imgTag(ch.img, ch.fallbackImg, ch.name, 'portrait')}
-                      ${ch.unlock ? `<span class="lock-badge"><img src="${UNLOCK_ICON_URL}" alt="Unlock" /></span>` : ''}
-                    </div>
-                    <div class="mini-champ-name">${esc(ch.name)}</div>
-                  </div>`;
-              })
-              .join('');
-
-      const inHtml = opt.in
-        .map((name) => {
-          const ch = getChamp(name);
-          return `
-            <div class="mini-champ" data-champ-info="${esc(ch.name)}" style="cursor:pointer">
-              <div class="mini-champ-box cost-${ch.cost}">
-                ${imgTag(ch.img, ch.fallbackImg, ch.name, 'portrait')}
-                ${ch.unlock ? `<span class="lock-badge"><img src="${UNLOCK_ICON_URL}" alt="Unlock" /></span>` : ''}
-              </div>
-              <div class="mini-champ-name">${esc(ch.name)}</div>
-            </div>`;
-        })
-        .join('');
-
-      return `
-        <div class="option-row">
-          ${outHtml}
-          <span class="option-arrow">›</span>
-          ${inHtml}
-        </div>
-      `;
-    })
-    .join('');
-
-  // 4x7 Hex Board (TFTactics exact p1..p28 layout)
-  const unitAt = new Map();
-  for (const u of comp.finalComp) {
-    if (u.pos) unitAt.set(`${u.pos.row}-${u.pos.col}`, u);
-  }
-
-  const hexRowsHtml = [0, 1, 2, 3]
-    .map((r) => {
-      const cells = [0, 1, 2, 3, 4, 5, 6]
-        .map((c) => {
-          const u = unitAt.get(`${r}-${c}`);
-          if (!u) {
-            return `
-              <div class="hex-cell">
-                <div class="hex-outer"><div class="hex-inner"></div></div>
-              </div>
-            `;
-          }
-          const ch = getChamp(u.name);
-          const shortName = ch.name.split(' ')[0];
-          const starHtml = u.level >= 3 ? `<span class="star3-badge">★★★</span>` : '';
-          const lockHtml = ch.unlock
-            ? `<span class="lock-badge"><img src="${UNLOCK_ICON_URL}" alt="Unlock" /></span>`
-            : '';
-          const itemsHtml =
-            u.items.length > 0
-              ? `<div class="hex-items">
-                   ${u.items
-                     .map((itemName) => {
-                       const it = getItem(itemName);
-                       return `<img src="${esc(it.img)}" alt="${esc(itemName)}" loading="lazy" />`;
-                     })
-                     .join('')}
-                 </div>`
-              : '';
-
-          return `
-            <div class="hex-cell occupied cost-${ch.cost}${u.items.length > 0 ? ' has-items' : ''}" data-champ-info="${esc(ch.name)}" title="${esc(ch.name)}">
-              ${starHtml}
-              ${lockHtml}
-              <div class="hex-outer">
-                <div class="hex-inner">
-                  ${imgTag(ch.img, ch.fallbackImg, ch.name, 'portrait')}
-                  <span class="hex-label">${esc(shortName)}</span>
-                </div>
-              </div>
-              ${itemsHtml}
-            </div>
-          `;
-        })
-        .join('');
-      return `<div class="hex-row ${r % 2 === 1 ? 'stagger' : ''}">${cells}</div>`;
-    })
-    .join('');
-
-  dom.view2.innerHTML = `
-    <div class="v2-header">
-      <div class="v2-left">
-        <button type="button" class="back-btn" id="v2-back-btn">← Comps</button>
-        <span class="tier-pill tier-${esc(comp.tier)}" style="width:24px;height:24px;font-size:13px">${esc(comp.tier)}</span>
-        <div class="v2-title-wrap">
-          <div class="v2-title">${esc(comp.name)}</div>
-          <div class="v2-sub">
-            <span>${esc(comp.playstyle)}</span>
-            <span>·</span>
-            <span>Tap any champion for traits &amp; 🔒 unlock</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="v2-actions">
-        <button type="button" class="split-toggle-btn ${state.splitMode ? 'active' : ''}" id="v2-split-btn" title="Foldable split screen: keep Early Comps on left">
-          ◫ Split
-        </button>
-        <button type="button" class="pin-btn ${isPinned ? 'pinned' : ''}" id="v2-pin-btn">
-          📌 ${isPinned ? 'Pinned' : 'Pin'}
-        </button>
-      </div>
-    </div>
-
-    <div class="v2-card">
-      <!-- Final 8 Roster -->
-      <div class="v2-roster-sec">
-        <div class="v2-roster-grid">${rosterHtml}</div>
-        ${comp.description ? `<div class="v2-gameplan">${esc(comp.description)}</div>` : ''}
-      </div>
-
-      <!-- 4-Box TFTactics Grid -->
-      <div class="v2-quad-grid">
-        <div class="v2-section">
-          <div class="v2-sec-title">Early Comp</div>
-          <div class="v2-early-row">${earlyHtml}</div>
-        </div>
-
-        <div class="v2-section">
-          <div class="v2-sec-title">Traits</div>
-          <div class="traits-wrap">${traitsHtml}</div>
-        </div>
-
-        <div class="v2-section">
-          <div class="v2-sec-title"><span>Carousel</span><span>Total Parts</span></div>
-          <div class="carousel-flow">${carouselHtml}</div>
-          <div class="carousel-parts-summary">${partsSummaryHtml}</div>
-        </div>
-
-        <div class="v2-section">
-          <div class="v2-sec-title">Options</div>
-          <div class="options-list">${optionsHtml || '<span style="color:var(--muted);font-size:11px">No swap options listed</span>'}</div>
-        </div>
-      </div>
-
-      <!-- 4x7 Hex Positioning Board -->
-      <div class="v2-board-sec">
-        <div class="v2-sec-title" style="padding:0 6px">
-          <span>Positioning</span>
-          <span style="font-weight:600;text-transform:none;letter-spacing:0">Frontline ↑ · Backline ↓</span>
-        </div>
-        <div class="hex-board-container">
-          <div class="hex-board">${hexRowsHtml}</div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.getElementById('v2-back-btn')?.addEventListener('click', closeView2);
-  document.getElementById('v2-pin-btn')?.addEventListener('click', () => togglePin(comp.id));
-  document.getElementById('v2-split-btn')?.addEventListener('click', toggleSplitMode);
-}
-
-// ==================== UPGRADE #4: INLINE UNLOCK & RECIPE SHEET ====================
+// ==================== INLINE BOTTOM SHEETS (CHAMPION ROLE/ABILITY/UNLOCK/STATS + ITEM) ====================
 function openChampSheet(champName) {
   const ch = getChamp(champName);
   const allTraits = [...(ch.origin || []), ...(ch.type || [])];
@@ -621,24 +424,50 @@ function openChampSheet(champName) {
     )
     .join('');
 
+  const roleBoxHtml = ch.roleFull
+    ? `
+      <div class="role-sheet-box">
+        <div class="role-sheet-head">
+          <span>⚔️ ${esc(ch.roleFull)}</span>
+          ${
+            ch.stats
+              ? `<span class="avp-pill ${avpClass(ch.stats.avp)}">${ch.stats.avp.toFixed(2)} AVP · ${ch.stats.top4}% T4</span>`
+              : ''
+          }
+        </div>
+        ${ch.roleRule ? `<div class="role-sheet-rule">${esc(ch.roleRule)}</div>` : ''}
+      </div>
+    `
+    : '';
+
   const unlockHtml = ch.unlock
     ? `
       <div class="unlock-box">
         <div class="unlock-box-title">
           <img src="${UNLOCK_ICON_URL}" alt="Unlock" />
-          <span>How to Unlock (Set ${state.data?.meta?.set || ''})</span>
+          <span>How to Unlock (Set ${state.data?.meta?.set || 19})</span>
         </div>
         <div class="unlock-box-text">${esc(ch.unlock)}</div>
       </div>
     `
     : '';
 
+  const skillHtml = ch.skill
+    ? `
+      <div class="skill-box">
+        <div class="skill-name">✨ ${esc(ch.skill.name)}</div>
+        <div class="skill-desc">${esc(ch.skill.desc)}</div>
+      </div>
+    `
+    : '';
+
+  const itemsList = ch.stats?.topItems?.length ? ch.stats.topItems.slice(0, 5) : ch.recommendedItems || [];
   const recHtml =
-    ch.recommendedItems && ch.recommendedItems.length > 0
+    itemsList.length > 0
       ? `
         <div class="sheet-rec-sec">
-          <div class="sheet-rec-label">Best Items &amp; Recipes</div>
-          ${ch.recommendedItems
+          <div class="sheet-rec-label">${ch.stats?.topItems?.length ? 'Live MetaTFT Top Items &amp; Recipes' : 'Recommended Items &amp; Recipes'}</div>
+          ${itemsList
             .map((itemName) => {
               const it = getItem(itemName);
               const partsHtml =
@@ -675,7 +504,9 @@ function openChampSheet(champName) {
       </div>
       <button type="button" class="sheet-close" id="sheet-close-btn" aria-label="Close">✕</button>
     </div>
+    ${roleBoxHtml}
     ${unlockHtml}
+    ${skillHtml}
     ${recHtml}
   `;
 
@@ -685,6 +516,18 @@ function openChampSheet(champName) {
 
 function openItemSheet(itemName) {
   const it = getItem(itemName);
+  const tagsHtml = (it.tags || [])
+    .map((t) => `<span class="mini-pill ${t === 'slam' ? 'pill-emerald' : t === 'wound' ? 'pill-rose' : 'pill-cyan'}">${esc(t.toUpperCase())}</span>`)
+    .join('');
+
+  const statHtml = it.stats
+    ? `<div class="item-stat-strip">
+         <span class="avp-pill ${avpClass(it.stats.avp)}">${it.stats.avp.toFixed(2)} Live AVP</span>
+         <span class="mini-pill">${it.stats.top4}% Top 4</span>
+         <span class="mini-pill pill-gold">${it.stats.win}% Win</span>
+       </div>`
+    : '';
+
   const recipeHtml =
     it.combine && it.combine.length > 0
       ? `
@@ -707,10 +550,12 @@ function openItemSheet(itemName) {
       <img src="${esc(it.img)}" alt="${esc(it.name)}" class="sheet-portrait cost-5" />
       <div class="sheet-title-col">
         <div id="sheet-title" class="sheet-title">${esc(it.name)}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:3px">${esc(it.bonus || (it.isComponent ? 'Base Component' : 'Completed Item'))}</div>
+        <div class="sheet-tags-row">${tagsHtml}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">${esc(it.bonus || (it.isComponent ? 'Base Component' : 'Completed Item'))}</div>
       </div>
       <button type="button" class="sheet-close" id="sheet-close-btn" aria-label="Close">✕</button>
     </div>
+    ${statHtml}
     ${recipeHtml}
   `;
 
@@ -722,18 +567,28 @@ function closeSheet() {
   dom.sheetBackdrop.classList.add('hidden');
 }
 
-// ==================== NAVIGATION & PINNING (#1) ====================
-function openComp(compId) {
-  state.activeCompId = compId;
-  history.replaceState(null, '', `#${compId}`);
+// ==================== NAVIGATION & LAYOUT ENGINE ====================
+function setTab(tab) {
+  state.activeTab = tab;
+  if (tab !== 'board') {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   renderAll();
-  if (!state.splitMode) window.scrollTo({ top: 0, behavior: 'instant' });
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-function closeView2() {
-  state.activeCompId = null;
-  history.replaceState(null, '', location.pathname + location.search);
+function openComp(compId) {
+  state.activeCompId = compId;
+  state.boardFlipped = false;
+  history.replaceState(null, '', `#${compId}`);
+  const isWide = window.innerWidth >= 740;
+  if (!(state.splitMode && isWide)) {
+    state.activeTab = 'board';
+  }
   renderAll();
+  if (!(state.splitMode && isWide)) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 }
 
 function togglePin(compId) {
@@ -750,35 +605,79 @@ function togglePin(compId) {
 function toggleSplitMode() {
   state.splitMode = !state.splitMode;
   localStorage.setItem(STORAGE_KEYS.SPLIT_MODE, state.splitMode ? '1' : '0');
+  if (state.splitMode && state.activeTab === 'board') {
+    state.activeTab = 'comps';
+  }
   renderAll();
 }
 
-function renderLayoutState() {
-  const hasActive = Boolean(state.activeCompId);
-  const pinnedComp = state.pinnedCompId && state.data?.comps?.find((c) => c.id === state.pinnedCompId);
+function persistSpot() {
+  saveJson(STORAGE_KEYS.MY_SPOT, {
+    myComponents: state.myComponents,
+    myChamps: state.myChamps,
+    myEncounter: state.myEncounter,
+  });
+}
 
-  // Pinned bar is shown in View 1 (when not already viewing the pinned comp)
-  if (pinnedComp && (!hasActive || state.activeCompId !== pinnedComp.id)) {
-    dom.pinnedBarLabel.textContent = `Active Game: ${pinnedComp.name} (${shortPlaystyle(pinnedComp.playstyle)})`;
+function renderLayoutState() {
+  const isWide = window.innerWidth >= 740;
+  const activeComp = state.data?.comps?.find((c) => c.id === state.activeCompId) || null;
+  const pinnedComp = state.data?.comps?.find((c) => c.id === state.pinnedCompId) || null;
+
+  const showDualSplit = isWide && state.splitMode && Boolean(activeComp);
+
+  // Header context visibility (only show Comp filter/search bar when browsing Comps)
+  const showingComps = state.activeTab === 'comps' || (showDualSplit && state.activeTab === 'comps');
+  dom.filterBar.classList.toggle('hidden', !showingComps);
+  dom.searchWrap.classList.toggle('hidden', !showingComps);
+  dom.itemModeGroup.classList.toggle('hidden', !showingComps);
+
+  // Pinned quick-resume bar
+  const onPinnedBoard = (state.activeTab === 'board' || showDualSplit) && activeComp?.id === pinnedComp?.id;
+  if (pinnedComp && !onPinnedBoard) {
+    dom.pinnedBarLabel.textContent = `${pinnedComp.name} · Stage ${state.activeStage}`;
     dom.pinnedBar.classList.remove('hidden');
   } else {
     dom.pinnedBar.classList.add('hidden');
   }
 
-  // Toggle View 1 vs View 2 (or Split Mode on wide unfolded screens)
-  if (hasActive && state.splitMode) {
-    dom.workspace.classList.add('split-mode');
-    dom.view1.classList.remove('hidden');
-    dom.view2.classList.remove('hidden');
+  // Pane visibility
+  dom.workspace.classList.toggle('split-mode', showDualSplit);
+  if (showDualSplit) {
+    dom.panePrimary.classList.remove('hidden');
+    dom.viewBoard.classList.remove('hidden');
+    const primaryTab = state.activeTab === 'board' ? 'comps' : state.activeTab;
+    dom.viewComps.classList.toggle('hidden', primaryTab !== 'comps');
+    dom.viewSpot.classList.toggle('hidden', primaryTab !== 'spot');
+    dom.viewTools.classList.toggle('hidden', primaryTab !== 'tools');
+    dom.viewCoach.classList.toggle('hidden', primaryTab !== 'coach');
   } else {
-    dom.workspace.classList.remove('split-mode');
-    dom.view1.classList.toggle('hidden', hasActive);
-    dom.view2.classList.toggle('hidden', !hasActive);
+    const isBoard = state.activeTab === 'board';
+    dom.panePrimary.classList.toggle('hidden', isBoard);
+    dom.viewBoard.classList.toggle('hidden', !isBoard);
+    dom.viewComps.classList.toggle('hidden', state.activeTab !== 'comps');
+    dom.viewSpot.classList.toggle('hidden', state.activeTab !== 'spot');
+    dom.viewTools.classList.toggle('hidden', state.activeTab !== 'tools');
+    dom.viewCoach.classList.toggle('hidden', state.activeTab !== 'coach');
   }
 
-  // Sync segmented button states
+  // Bottom Nav active states & badges
+  dom.bottomNav.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.navTab === state.activeTab);
+  });
+
+  const spotCount =
+    Object.values(state.myComponents).reduce((a, b) => a + b, 0) + state.myChamps.length;
+  dom.spotDot.textContent = String(spotCount);
+  dom.spotDot.classList.toggle('hidden', spotCount === 0);
+  dom.boardPinDot.classList.toggle('hidden', !pinnedComp);
+
+  // Filter active pills
   dom.tierGroup.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tier === state.tierFilter);
+  });
+  dom.styleGroup.querySelectorAll('.filter-chip').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.style === state.styleFilter);
   });
   dom.itemModeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.itemMode === state.itemMode);
@@ -787,41 +686,64 @@ function renderLayoutState() {
 
 function renderAll() {
   renderLayoutState();
-  renderView1();
-  renderView2();
+  if (!state.data) return;
+
+  const isWide = window.innerWidth >= 740;
+  const activeComp = state.data.comps.find((c) => c.id === state.activeCompId) || state.data.comps.find((c) => c.id === state.pinnedCompId) || null;
+  if (activeComp && !state.activeCompId) state.activeCompId = activeComp.id;
+
+  const showDualSplit = isWide && state.splitMode && Boolean(activeComp);
+  const primaryTab = showDualSplit && state.activeTab === 'board' ? 'comps' : state.activeTab;
+
+  if (primaryTab === 'comps') renderCompsTab();
+  if (primaryTab === 'spot') dom.viewSpot.innerHTML = renderMySpotView(state, helpers);
+  if (primaryTab === 'tools') dom.viewTools.innerHTML = renderToolsView(state, helpers);
+  if (primaryTab === 'coach') dom.viewCoach.innerHTML = renderCoachView(state);
+  if (state.activeTab === 'board' || showDualSplit) {
+    dom.viewBoard.innerHTML = renderBoardCockpit(activeComp, state, helpers);
+  }
 }
 
-// ==================== EVENT WIRING ====================
-dom.brandHome.addEventListener('click', closeView2);
+// ==================== GLOBAL EVENT DELEGATION ====================
+dom.brandHome.addEventListener('click', () => setTab('comps'));
 dom.brandHome.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
-    closeView2();
+    setTab('comps');
   }
 });
 
-dom.searchInput.addEventListener('input', () => {
-  state.searchQuery = dom.searchInput.value;
+dom.searchInput.addEventListener('input', (e) => {
+  state.searchQuery = e.target.value;
   dom.searchClear.classList.toggle('hidden', !state.searchQuery);
-  if (state.activeCompId && !state.splitMode) {
-    state.activeCompId = null;
-  }
-  renderAll();
+  renderCompsTab();
 });
 
 dom.searchClear.addEventListener('click', () => {
-  dom.searchInput.value = '';
   state.searchQuery = '';
+  dom.searchInput.value = '';
   dom.searchClear.classList.add('hidden');
-  renderAll();
+  renderCompsTab();
 });
 
 dom.tierGroup.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-tier]');
   if (!btn) return;
   state.tierFilter = btn.dataset.tier;
-  if (state.activeCompId && !state.splitMode) state.activeCompId = null;
   renderAll();
+});
+
+dom.styleGroup.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-style]');
+  if (!btn) return;
+  state.styleFilter = btn.dataset.style;
+  renderAll();
+});
+
+dom.sortSelect.addEventListener('change', (e) => {
+  state.sortBy = e.target.value;
+  localStorage.setItem(STORAGE_KEYS.SORT_BY, state.sortBy);
+  renderCompsTab();
 });
 
 dom.itemModeGroup.addEventListener('click', (e) => {
@@ -837,7 +759,10 @@ dom.syncBtn.addEventListener('click', () => {
 });
 
 dom.pinnedResumeBtn.addEventListener('click', () => {
-  if (state.pinnedCompId) openComp(state.pinnedCompId);
+  if (state.pinnedCompId) {
+    state.activeCompId = state.pinnedCompId;
+    setTab('board');
+  }
 });
 
 dom.pinnedUnpinBtn.addEventListener('click', () => {
@@ -846,67 +771,237 @@ dom.pinnedUnpinBtn.addEventListener('click', () => {
   renderAll();
 });
 
-// Delegated clicks inside View 1 (card open vs lock tooltip vs item recipe)
-dom.compGrid.addEventListener('click', (e) => {
-  const lockBtn = e.target.closest('[data-unlock-champ]');
-  if (lockBtn) {
+dom.bottomNav.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-nav-tab]');
+  if (!btn) return;
+  setTab(btn.dataset.navTab);
+});
+
+// Unified workspace click delegation
+dom.workspace.addEventListener('click', (e) => {
+  // 1. Champion unlock or info sheet
+  const unlockBtn = e.target.closest('[data-unlock-champ]');
+  if (unlockBtn) {
     e.stopPropagation();
-    openChampSheet(lockBtn.dataset.unlockChamp);
+    openChampSheet(unlockBtn.dataset.unlockChamp);
     return;
   }
+
   const itemBtn = e.target.closest('[data-item-info]');
   if (itemBtn) {
     e.stopPropagation();
     openItemSheet(itemBtn.dataset.itemInfo);
     return;
   }
-  const card = e.target.closest('[data-open-comp]');
-  if (card) {
-    openComp(card.dataset.openComp);
-  }
-});
 
-// Delegated clicks inside View 2 (item recipe vs inline champ/unlock sheet)
-dom.view2.addEventListener('click', (e) => {
-  const itemEl = e.target.closest('[data-item-info]');
-  if (itemEl) {
-    e.stopPropagation();
-    openItemSheet(itemEl.dataset.itemInfo);
-    return;
-  }
   const champEl = e.target.closest('[data-champ-info]');
   if (champEl) {
     e.stopPropagation();
     openChampSheet(champEl.dataset.champInfo);
+    return;
+  }
+
+  // 2. Nav shortcut button inside empty states
+  const navShortcut = e.target.closest('[data-nav-tab]');
+  if (navShortcut) {
+    setTab(navShortcut.dataset.navTab);
+    return;
+  }
+
+  // 3. Board Cockpit actions
+  if (e.target.closest('#v2-back-btn')) {
+    setTab('comps');
+    return;
+  }
+  if (e.target.closest('#v2-pin-btn') && state.activeCompId) {
+    togglePin(state.activeCompId);
+    return;
+  }
+  if (e.target.closest('#v2-split-btn')) {
+    toggleSplitMode();
+    return;
+  }
+  if (e.target.closest('#flip-board-btn')) {
+    state.boardFlipped = !state.boardFlipped;
+    renderAll();
+    return;
+  }
+  if (e.target.closest('#reset-item-checks') && state.activeCompId) {
+    state.checkedItemsByComp[state.activeCompId] = {};
+    saveJson(STORAGE_KEYS.CHECKED_ITEMS, state.checkedItemsByComp);
+    renderAll();
+    return;
+  }
+
+  const stageBtn = e.target.closest('[data-set-stage]');
+  if (stageBtn) {
+    state.activeStage = stageBtn.dataset.setStage;
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_STAGE, state.activeStage);
+    renderAll();
+    return;
+  }
+
+  const toggleItemBtn = e.target.closest('[data-toggle-item]');
+  if (toggleItemBtn && state.activeCompId) {
+    const iName = toggleItemBtn.dataset.toggleItem;
+    const map = (state.checkedItemsByComp[state.activeCompId] ||= {});
+    map[iName] = !map[iName];
+    saveJson(STORAGE_KEYS.CHECKED_ITEMS, state.checkedItemsByComp);
+    renderAll();
+    return;
+  }
+
+  const toggleUnlockBtn = e.target.closest('[data-toggle-unlock]');
+  if (toggleUnlockBtn && state.activeCompId) {
+    const uName = toggleUnlockBtn.dataset.toggleUnlock;
+    const map = (state.unlockedByComp[state.activeCompId] ||= {});
+    map[uName] = !map[uName];
+    saveJson(STORAGE_KEYS.UNLOCKED, state.unlockedByComp);
+    renderAll();
+    return;
+  }
+
+  // 4. My Spot actions
+  const partAdd = e.target.closest('[data-spot-part-add]');
+  if (partAdd) {
+    const name = partAdd.dataset.spotPartAdd;
+    state.myComponents[name] = Math.min(6, (state.myComponents[name] || 0) + 1);
+    persistSpot();
+    renderAll();
+    return;
+  }
+  const partSub = e.target.closest('[data-spot-part-sub]');
+  if (partSub) {
+    const name = partSub.dataset.spotPartSub;
+    const next = Math.max(0, (state.myComponents[name] || 0) - 1);
+    if (next === 0) delete state.myComponents[name];
+    else state.myComponents[name] = next;
+    persistSpot();
+    renderAll();
+    return;
+  }
+  const champToggle = e.target.closest('[data-spot-champ-toggle]');
+  if (champToggle) {
+    const name = champToggle.dataset.spotChampToggle;
+    const idx = state.myChamps.indexOf(name);
+    if (idx >= 0) state.myChamps.splice(idx, 1);
+    else if (state.myChamps.length < 6) state.myChamps.push(name);
+    state.spotChampSearch = '';
+    persistSpot();
+    renderAll();
+    return;
+  }
+  if (e.target.closest('#spot-clear-all')) {
+    state.myComponents = {};
+    state.myChamps = [];
+    state.myEncounter = '';
+    state.spotChampSearch = '';
+    persistSpot();
+    renderAll();
+    return;
+  }
+
+  // 5. Tools & Coach sub-tabs & calculators
+  const toolsTab = e.target.closest('[data-tools-tab]');
+  if (toolsTab) {
+    state.toolsTab = toolsTab.dataset.toolsTab;
+    renderAll();
+    return;
+  }
+  const coachTab = e.target.closest('[data-coach-tab]');
+  if (coachTab) {
+    state.coachTab = coachTab.dataset.coachTab;
+    renderAll();
+    return;
+  }
+  const calcSet = e.target.closest('[data-calc-set]');
+  if (calcSet) {
+    const [k, v] = calcSet.dataset.calcSet.split(':');
+    state.oddsCalc[k] = Number(v);
+    renderAll();
+    return;
+  }
+  const calcDelta = e.target.closest('[data-calc-delta]');
+  if (calcDelta) {
+    const [k, d] = calcDelta.dataset.calcDelta.split(':');
+    state.oddsCalc[k] = Math.max(0, Math.min(18, (state.oddsCalc[k] || 0) + Number(d)));
+    renderAll();
+    return;
+  }
+  const baseBtn = e.target.closest('[data-select-base]');
+  if (baseBtn) {
+    state.selectedBaseItem = baseBtn.dataset.selectBase;
+    renderAll();
+    return;
+  }
+  const augTier = e.target.closest('[data-aug-tier]');
+  if (augTier) {
+    state.augmentTier = augTier.dataset.augTier;
+    renderAll();
+    return;
+  }
+  const augCat = e.target.closest('[data-aug-cat]');
+  if (augCat) {
+    state.augmentCat = augCat.dataset.augCat;
+    renderAll();
+    return;
+  }
+
+  // 6. Open Comp Card (last, so inner buttons take priority!)
+  const compCard = e.target.closest('[data-open-comp]');
+  if (compCard) {
+    openComp(compCard.dataset.openComp);
   }
 });
 
+// Delegated input & change handlers inside workspace (for My Spot & Augments live search)
+dom.workspace.addEventListener('input', (e) => {
+  if (e.target.id === 'spot-champ-input') {
+    const caret = e.target.selectionStart;
+    state.spotChampSearch = e.target.value;
+    dom.viewSpot.innerHTML = renderMySpotView(state, helpers);
+    const nextInput = document.getElementById('spot-champ-input');
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.setSelectionRange(caret, caret);
+    }
+  } else if (e.target.id === 'aug-search-input') {
+    const caret = e.target.selectionStart;
+    state.augmentQuery = e.target.value;
+    dom.viewTools.innerHTML = renderToolsView(state, helpers);
+    const nextInput = document.getElementById('aug-search-input');
+    if (nextInput) {
+      nextInput.focus();
+      nextInput.setSelectionRange(caret, caret);
+    }
+  }
+});
+
+dom.workspace.addEventListener('change', (e) => {
+  if (e.target.id === 'spot-encounter-select') {
+    state.myEncounter = e.target.value;
+    persistSpot();
+    renderAll();
+  }
+});
+
+// Bottom sheet close handlers
 dom.sheetBackdrop.addEventListener('click', (e) => {
   if (e.target === dom.sheetBackdrop) closeSheet();
 });
-
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (!dom.sheetBackdrop.classList.contains('hidden')) closeSheet();
-    else if (state.activeCompId) closeView2();
-  }
+  if (e.key === 'Escape') closeSheet();
 });
 
-window.addEventListener('hashchange', () => {
-  const id = location.hash.replace(/^#\/?/, '').trim();
-  if (!id) {
-    state.activeCompId = null;
-    renderAll();
-  } else if (state.data?.comps?.some((c) => c.id === id)) {
-    state.activeCompId = id;
-    renderAll();
-  }
-});
+// Responsive layout refresh on fold/unfold or iPad Split View resize!
+window.addEventListener('resize', () => renderAll());
 
 // Register PWA Service Worker
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
 }
 
-// Initial live load
+// Kick off live sync
 loadComps();

@@ -1,5 +1,14 @@
-const CACHE_NAME = 'tft-companion-v2';
-const STATIC_ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'tft-companion-v3';
+const STATIC_ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './app.js',
+  './js/game-rules.js',
+  './js/render-views.js',
+  './manifest.json',
+  './icon.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,7 +29,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for live/scheduled comp data with clean offline cache fallback
   const isDataReq = url.pathname.endsWith('/api/comps') || url.pathname.endsWith('/data/comps.json');
   if (isDataReq) {
     const cacheKey = new Request(url.origin + url.pathname);
@@ -38,7 +46,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for app shell so UI updates take effect immediately
   event.respondWith(
     fetch(event.request)
       .then((res) => {

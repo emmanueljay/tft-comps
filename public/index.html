@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0b141e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="TFT Comps" />
-  <title>TFT Comps · Foldable Companion</title>
+  <meta name="apple-mobile-web-app-title" content="TFT Coach" />
+  <title>TFT Coach · Live Meta &amp; In-Game Companion</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -18,11 +18,11 @@
     <!-- Sticky Slim Top Header -->
     <header id="top-bar" class="top-bar">
       <div class="top-bar-row">
-        <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to Early Comps">
+        <div class="brand" id="brand-home" role="button" tabindex="0" title="Back to Comps Scanner">
           <img src="./icon.svg" alt="TFT" class="brand-logo" />
           <div class="brand-meta">
-            <span class="brand-title">TFT Comps</span>
-            <span id="patch-badge" class="patch-badge">Loading...</span>
+            <span class="brand-title">TFT Coach</span>
+            <span id="patch-badge" class="patch-badge">Syncing...</span>
           </div>
         </div>
 
@@ -32,59 +32,116 @@
             type="search"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Search champ, 3g, comp..."
+            placeholder="Search..."
             aria-label="Search champions or comps"
           />
           <button id="search-clear" class="search-clear hidden" type="button" aria-label="Clear search">✕</button>
         </div>
 
         <div class="top-controls">
-          <div class="seg-group" role="group" aria-label="Tier filter" id="tier-filter-group">
-            <button type="button" class="seg-btn active" data-tier="SA">S+A</button>
-            <button type="button" class="seg-btn" data-tier="S">S</button>
-            <button type="button" class="seg-btn" data-tier="A">A</button>
-          </div>
-
           <div class="seg-group" role="group" aria-label="Item display mode" id="item-mode-group">
             <button type="button" class="seg-btn active" data-item-mode="completed" title="Show core final items">Items</button>
-            <button type="button" class="seg-btn" data-item-mode="components" title="Show base component shopping list">Parts</button>
+            <button type="button" class="seg-btn" data-item-mode="components" title="Show base components">Parts</button>
           </div>
 
-          <button type="button" id="sync-btn" class="icon-btn" title="Force refresh from tftactics.gg" aria-label="Refresh live data">
+          <button type="button" id="sync-btn" class="icon-btn" title="Force refresh live data (TFTactics + MetaTFT)" aria-label="Refresh live data">
             <span id="sync-icon">↻</span>
           </button>
         </div>
       </div>
 
-      <!-- Upgrade #1: Pinned Active Comp Quick-Resume Bar (shown in View 1 when a comp is pinned) -->
+      <!-- Compact Filter & Sort Strip (shown on Comps tab) -->
+      <div id="filter-bar" class="filter-bar">
+        <div class="seg-group compact" role="group" aria-label="Tier filter" id="tier-filter-group">
+          <button type="button" class="seg-btn active" data-tier="SA">S+A</button>
+          <button type="button" class="seg-btn" data-tier="S">S</button>
+          <button type="button" class="seg-btn" data-tier="ALL">All</button>
+        </div>
+
+        <div class="pill-scroll" id="style-filter-group">
+          <button type="button" class="filter-chip active" data-style="ALL">All</button>
+          <button type="button" class="filter-chip" data-style="FAST">Fast 8/9</button>
+          <button type="button" class="filter-chip" data-style="REROLL">Reroll</button>
+          <button type="button" class="filter-chip" data-style="OPEN">💎 Open</button>
+          <button type="button" class="filter-chip" data-style="GEMS">🔥 Gems</button>
+        </div>
+
+        <select id="sort-select" class="sort-select" aria-label="Sort comps">
+          <option value="avp">Sort: Best AVP</option>
+          <option value="top4">Sort: Top 4%</option>
+          <option value="win">Sort: Win%</option>
+          <option value="tier">Sort: Tier</option>
+        </select>
+      </div>
+
+      <!-- Pinned Active Comp Quick-Resume Bar -->
       <div id="pinned-bar" class="pinned-bar hidden">
         <button type="button" id="pinned-resume-btn" class="pinned-resume-btn">
           <span class="pin-dot">📌</span>
           <span id="pinned-bar-label" class="pinned-bar-label">Active Comp</span>
-          <span class="pinned-bar-cta">Open Board →</span>
+          <span class="pinned-bar-cta">Cockpit →</span>
         </button>
         <button type="button" id="pinned-unpin-btn" class="pinned-unpin-btn" title="Unpin comp" aria-label="Unpin active comp">✕</button>
       </div>
     </header>
 
-    <!-- Main Workspace (adapts automatically between Folded single-view & Unfolded 2-col / Split-pane!) -->
+    <!-- Main Workspace (adapts between iPad Split View, iPhone Duo Folded, and Unfolded Dual-Pane!) -->
     <main id="workspace" class="workspace">
-      <!-- VIEW 1: Ultra-Compact Early-Game Opener Scanner -->
-      <section id="view-1" class="view-1" aria-label="Early game opener compositions">
-        <div id="status-banner" class="status-banner hidden"></div>
-        <div id="comp-grid" class="comp-grid">
-          <div class="loading-state">
-            <div class="spinner"></div>
-            <div>Syncing live meta from tftactics.gg…</div>
+      <div id="status-banner" class="status-banner hidden"></div>
+
+      <!-- Left / Primary Pane -->
+      <section id="pane-primary" class="pane-primary">
+        <!-- TAB 1: Ultra-Compact Multi-Source Comp Scanner -->
+        <section id="view-comps" class="view-section" aria-label="Meta compositions scanner">
+          <div id="comp-grid" class="comp-grid">
+            <div class="loading-state">
+              <div class="spinner"></div>
+              <div>Syncing live TFTactics + MetaTFT (40M+ games)…</div>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <!-- TAB 2: My Spot (Interactive Component & Opener Matcher) -->
+        <section id="view-spot" class="view-section hidden" aria-label="My Spot live game matcher"></section>
+
+        <!-- TAB 4: Pocket Tools (Odds Calc, Item Matrix, Augments, Encounters) -->
+        <section id="view-tools" class="view-section hidden" aria-label="In-game pocket calculators"></section>
+
+        <!-- TAB 5: Digestible Mastery Playbook & Stats Directory -->
+        <section id="view-coach" class="view-section hidden" aria-label="TFT mastery coach playbook"></section>
       </section>
 
-      <!-- VIEW 2: Mid/Late-Game Final Comp Detail (TFTactics.gg Layout) -->
-      <section id="view-2" class="view-2 hidden" aria-label="Final composition details"></section>
+      <!-- Right / Board Cockpit Pane (TAB 3 or side-by-side in Split Mode on wide screens!) -->
+      <section id="view-board" class="view-board hidden" aria-label="Live active game cockpit"></section>
     </main>
 
-    <!-- Upgrade #4: Inline Champion / Unlock & Item Recipe Bottom Sheet (never navigates away!) -->
+    <!-- Thumb-Reachable Bottom Navigation Bar (iPad Split View & iPhone Duo native!) -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Primary navigation">
+      <button type="button" class="nav-btn active" data-nav-tab="comps">
+        <span class="nav-ico">⚡</span>
+        <span class="nav-lbl">Comps</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav-tab="spot">
+        <span class="nav-ico">🎯</span>
+        <span class="nav-lbl">My Spot</span>
+        <span id="spot-dot" class="nav-badge hidden">0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav-tab="board">
+        <span class="nav-ico">♟️</span>
+        <span class="nav-lbl">Board</span>
+        <span id="board-pin-dot" class="nav-dot hidden"></span>
+      </button>
+      <button type="button" class="nav-btn" data-nav-tab="tools">
+        <span class="nav-ico">🛠️</span>
+        <span class="nav-lbl">Tools</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav-tab="coach">
+        <span class="nav-ico">🎓</span>
+        <span class="nav-lbl">Coach</span>
+      </button>
+    </nav>
+
+    <!-- Inline Champion / Unlock / Role / Ability & Item Recipe Bottom Sheet -->
     <div id="sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-panel" id="sheet-panel">
         <div class="sheet-handle"></div>

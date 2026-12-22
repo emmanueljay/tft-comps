@@ -13,6 +13,8 @@ await fs.writeFile(OUT_FILE, json, 'utf8');
 
 const kb = (Buffer.byteLength(json, 'utf8') / 1024).toFixed(1);
 console.log(
-  `Synced TFTactics Set ${data.meta.set} (${data.meta.patch}) — ${data.comps.length} comps, ` +
-    `${Object.keys(data.champions).length} champs, ${Object.keys(data.items).length} items -> public/data/comps.json (${kb} KB)`
+  `Synced Set ${data.meta.set} (${data.meta.patch}) [${data.meta.sources.join(' + ')}] — ` +
+    `${data.comps.length} comps (${data.meta.matchedComps} with live MetaTFT stats, ${data.meta.emergingComps} emerging), ` +
+    `${Object.keys(data.champions).length} champs, ${Object.keys(data.items).length} items, ` +
+    `${data.augments.length} augments, ${data.encounters.length} encounters -> public/data/comps.json (${kb} KB)`
 );

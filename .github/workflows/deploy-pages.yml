@@ -1,10 +1,10 @@
-name: Sync TFTactics & Deploy to GitHub Pages
+name: Sync Live TFT Meta (TFTactics + MetaTFT) & Deploy to GitHub Pages
 
 on:
   push:
     branches: ["main"]
   schedule:
-    # Auto-refresh live meta data from tftactics.gg every 2 hours
+    # Auto-refresh live meta data from tftactics.gg + metatft.com every 2 hours
     - cron: "0 */2 * * *"
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Fetch latest live meta from tftactics.gg
+      - name: Fetch latest live meta from TFTactics + MetaTFT (40M+ games)
         run: node scripts/build-data.mjs
 
       - name: Configure GitHub Pages
