@@ -11,7 +11,7 @@ import {
   TFT_STATS_SITES,
   calculateRollOdds,
   getStageCoachAdvice,
-} from './game-rules.js?v=2.2';
+} from './game-rules.js?v=2.3';
 
 const UNLOCK_ICON_URL = 'https://sunderarmor.com/BETA/icon-unlock.png';
 const CORE_COMPONENTS = [
@@ -548,7 +548,10 @@ export function renderBoardCockpit(comp, state, helpers) {
       </div>
       <div class="trans-grid">
         <div class="trans-phase">
-          <div class="trans-phase-lbl">1. Start (Lv 5)</div>
+          <div class="trans-phase-head">
+            <span class="trans-phase-lbl">1. Start (Lv 5)</span>
+            ${comp.earlyTeamCode ? `<button type="button" class="mini-copy-btn" data-copy-code="${esc(comp.earlyTeamCode)}" data-copy-label="${esc(comp.name)} (Early 5)" title="Copy Early 5 opener into TFT Team Planner">📋 Copy Start</button>` : ''}
+          </div>
           <div class="v2-early-row">
             ${renderUnitStrip(comp.earlyComp, (n) =>
               finalSet.has(n)
@@ -872,6 +875,13 @@ export function renderBoardCockpit(comp, state, helpers) {
       </div>
 
       <div class="v2-actions">
+        ${
+          comp.teamCode
+            ? `<button type="button" class="copy-tft-btn" data-copy-code="${esc(comp.teamCode)}" data-copy-label="${esc(comp.name)}" title="Copy official Riot Team Planner code to paste directly into TFT">
+                 📋 Copy to TFT
+               </button>`
+            : ''
+        }
         <button type="button" class="split-toggle-btn ${state.splitMode ? 'active' : ''}" id="v2-split-btn" title="Wide screen split pane">
           ◫ Split
         </button>

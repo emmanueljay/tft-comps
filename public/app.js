@@ -9,7 +9,7 @@ import {
   renderMySpotView,
   renderToolsView,
   shortPlaystyle,
-} from './js/render-views.js?v=2.2';
+} from './js/render-views.js?v=2.3';
 
 window.__TFT_APP_BOOTED__ = true;
 
@@ -392,6 +392,7 @@ function renderCompsTab() {
             <span class="row-title">${isPinned ? '📌 ' : ''}${esc(comp.name)}</span>
             ${renderBadgeTag(comp.badge)}
             ${statsStrip}
+            ${comp.teamCode ? `<button type="button" class="row-copy-btn" data-copy-code="${esc(comp.teamCode)}" data-copy-label="${esc(comp.name)}" title="Copy into TFT Team Planner" aria-label="Copy ${esc(comp.name)} to TFT">📋</button>` : ''}
           </div>
           <div class="row-sub">
             ${comp.playstyle ? `<span class="playstyle-chip">${esc(shortPlaystyle(comp.playstyle))}</span>` : ''}
@@ -634,6 +635,66 @@ function closeSheet() {
   dom.sheetBackdrop.classList.add('hidden');
 }
 
+let toastTimer = null;
+function showToast(msg) {
+  let el = document.getElementById('tft-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'tft-toast';
+    el.className = 'tft-toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+async function copyTeamPlannerCode(code, label, triggerBtn) {
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(code);
+      copied = true;
+    }
+  } catch {
+    copied = false;
+  }
+
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, code.length);
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch {
+      copied = false;
+    }
+  }
+
+  if (copied) {
+    if (triggerBtn) {
+      const orig = triggerBtn.dataset.origText || triggerBtn.textContent;
+      triggerBtn.dataset.origText = orig;
+      triggerBtn.classList.add('copied');
+      triggerBtn.textContent = orig.trim() === '📋' ? '✓' : '✓ Copied!';
+      setTimeout(() => {
+        triggerBtn.classList.remove('copied');
+        triggerBtn.textContent = orig;
+      }, 1800);
+    }
+    showToast(`✓ Copied ${label}! In TFT: Team Planner → Paste (Ctrl+V)`);
+  } else {
+    window.prompt(`Copy Team Planner Code for ${label}:`, code);
+  }
+}
+
 // ==================== NAVIGATION & LAYOUT ENGINE ====================
 function setTab(tab) {
   state.activeTab = tab;
@@ -846,6 +907,14 @@ dom.bottomNav.addEventListener('click', (e) => {
 
 // Unified workspace click delegation
 dom.workspace.addEventListener('click', (e) => {
+  // 0. Copy Team Planner code to TFT clipboard
+  const copyBtn = e.target.closest('[data-copy-code]');
+  if (copyBtn) {
+    e.stopPropagation();
+    copyTeamPlannerCode(copyBtn.dataset.copyCode, copyBtn.dataset.copyLabel || 'Comp', copyBtn);
+    return;
+  }
+
   // 1. Champion unlock or info sheet
   const unlockBtn = e.target.closest('[data-unlock-champ]');
   if (unlockBtn) {
@@ -1076,8 +1145,8 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     let hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController && !sessionStorage.getItem('tft_sw_reloaded_v5')) {
-        sessionStorage.setItem('tft_sw_reloaded_v5', '1');
+      if (hadController && !sessionStorage.getItem('tft_sw_reloaded_v6')) {
+        sessionStorage.setItem('tft_sw_reloaded_v6', '1');
         location.reload();
       }
       hadController = true;

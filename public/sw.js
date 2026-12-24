@@ -1,11 +1,11 @@
-const CACHE_NAME = 'tft-companion-v5';
+const CACHE_NAME = 'tft-companion-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.2',
-  './app.js?v=2.2',
-  './js/game-rules.js?v=2.2',
-  './js/render-views.js?v=2.2',
+  './styles.css?v=2.3',
+  './app.js?v=2.3',
+  './js/game-rules.js?v=2.3',
+  './js/render-views.js?v=2.3',
   './manifest.json',
   './icon.svg',
 ];
