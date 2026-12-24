@@ -9,7 +9,7 @@ import {
   renderMySpotView,
   renderToolsView,
   shortPlaystyle,
-} from './js/render-views.js?v=2.1';
+} from './js/render-views.js?v=2.2';
 
 window.__TFT_APP_BOOTED__ = true;
 
@@ -463,28 +463,92 @@ function openChampSheet(champName) {
     `
     : '';
 
-  const itemsList = ch.stats?.topItems?.length ? ch.stats.topItems.slice(0, 5) : ch.recommendedItems || [];
-  const recHtml =
-    itemsList.length > 0
+  const isLowItem = Boolean(ch.stats?.isLowItemUnit);
+  const metaBest = !isLowItem && ch.stats?.bestItems?.length ? ch.stats.bestItems.slice(0, 5) : [];
+  const metaTraps = !isLowItem && ch.stats?.trapItems?.length ? ch.stats.trapItems.slice(0, 2) : [];
+
+  const lowItemNoteHtml = isLowItem
+    ? `<div class="low-item-note">💡 <strong>Trait / Utility Unit:</strong> Rarely carries 3 items in live data — prioritize items on your Main Carry &amp; Main Tank first.</div>`
+    : '';
+
+  const recRowsHtml =
+    metaBest.length > 0
+      ? metaBest
+          .map((bi) => {
+            const it = getItem(bi.name);
+            const partsHtml =
+              it.combine && it.combine.length > 0
+                ? `<div class="recipe-parts">
+                     ${it.combine
+                       .map((p) => `<img src="${esc(getItem(p).img)}" alt="${esc(p)}" title="${esc(p)}" />`)
+                       .join('<span>+</span>')}
+                   </div>`
+                : '';
+            const dSign = bi.delta <= 0 ? '' : '+';
+            const dCls = bi.delta <= -0.15 ? 'delta-great' : bi.delta <= 0 ? 'delta-good' : 'delta-bad';
+            return `
+              <div class="recipe-row">
+                <img src="${esc(it.img)}" alt="${esc(it.name)}" />
+                <div class="rec-info">
+                  <div class="rec-title">
+                    <span>${esc(it.name)}</span>
+                    ${bi.consensus ? `<span class="mini-pill pill-emerald" title="Agreed by both curated guides & live MetaTFT data">✓ BiS</span>` : ''}
+                  </div>
+                  <div class="rec-meta">
+                    <span class="delta-mini ${dCls}">${dSign}${bi.delta.toFixed(2)} Δ</span>
+                    <span>${bi.pickPct}% pick</span>
+                  </div>
+                </div>
+                ${partsHtml}
+              </div>
+            `;
+          })
+          .join('')
+      : (ch.recommendedItems || [])
+          .map((itemName) => {
+            const it = getItem(itemName);
+            const partsHtml =
+              it.combine && it.combine.length > 0
+                ? `<div class="recipe-parts">
+                     ${it.combine
+                       .map((p) => `<img src="${esc(getItem(p).img)}" alt="${esc(p)}" title="${esc(p)}" />`)
+                       .join('<span>+</span>')}
+                   </div>`
+                : '';
+            return `
+              <div class="recipe-row">
+                <img src="${esc(it.img)}" alt="${esc(it.name)}" />
+                <span>${esc(it.name)}</span>
+                ${partsHtml}
+              </div>
+            `;
+          })
+          .join('');
+
+  const recHtml = recRowsHtml
+    ? `
+      <div class="sheet-rec-sec">
+        <div class="sheet-rec-label">${metaBest.length > 0 ? 'Consensus Best Items (Standard Craftable · Live Δ)' : 'Curated Fallback Items &amp; Recipes'}</div>
+        ${lowItemNoteHtml}
+        ${recRowsHtml}
+      </div>
+    `
+    : lowItemNoteHtml;
+
+  const trapsHtml =
+    metaTraps.length > 0
       ? `
-        <div class="sheet-rec-sec">
-          <div class="sheet-rec-label">${ch.stats?.topItems?.length ? 'Live MetaTFT Top Items &amp; Recipes' : 'Recommended Items &amp; Recipes'}</div>
-          ${itemsList
-            .map((itemName) => {
-              const it = getItem(itemName);
-              const partsHtml =
-                it.combine && it.combine.length > 0
-                  ? `<div class="recipe-parts">
-                       ${it.combine
-                         .map((p) => `<img src="${esc(getItem(p).img)}" alt="${esc(p)}" title="${esc(p)}" />`)
-                         .join('<span>+</span>')}
-                     </div>`
-                  : '';
+        <div class="sheet-trap-sec">
+          <div class="sheet-trap-label">⚠️ Bait / Trap Items to Avoid (Hurts Placement)</div>
+          ${metaTraps
+            .map((ti) => {
+              const it = getItem(ti.name);
               return `
-                <div class="recipe-row">
+                <div class="trap-item-row">
                   <img src="${esc(it.img)}" alt="${esc(it.name)}" />
-                  <span>${esc(it.name)}</span>
-                  ${partsHtml}
+                  <span class="trap-item-name">${esc(it.name)}</span>
+                  <span class="delta-pill delta-bad">+${ti.delta.toFixed(2)} Δ</span>
+                  <span class="trap-pick">${ti.pickPct}% built</span>
                 </div>
               `;
             })
@@ -510,6 +574,7 @@ function openChampSheet(champName) {
     ${unlockHtml}
     ${skillHtml}
     ${recHtml}
+    ${trapsHtml}
   `;
 
   dom.sheetBackdrop.classList.remove('hidden');
@@ -576,7 +641,7 @@ function setTab(tab) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   renderAll();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  window.scrollTo(0, 0);
 }
 
 function openComp(compId) {
@@ -589,7 +654,7 @@ function openComp(compId) {
   }
   renderAll();
   if (!(state.splitMode && isWide)) {
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
   }
 }
 
@@ -995,16 +1060,24 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
 });
 
-// Responsive layout refresh on fold/unfold or iPad Split View resize!
-window.addEventListener('resize', () => renderAll());
+// Responsive layout refresh ONLY when crossing the 740px fold/unfold width breakpoint!
+// (Prevents Android Chrome's collapsing address-bar height resize from wiping DOM mid-scroll!)
+let lastIsWideViewport = window.innerWidth >= 740;
+window.addEventListener('resize', () => {
+  const isWide = window.innerWidth >= 740;
+  if (isWide !== lastIsWideViewport) {
+    lastIsWideViewport = isWide;
+    renderAll();
+  }
+});
 
 // Register PWA Service Worker & auto-refresh cleanly when a new version activates
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     let hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController && !sessionStorage.getItem('tft_sw_reloaded_v4')) {
-        sessionStorage.setItem('tft_sw_reloaded_v4', '1');
+      if (hadController && !sessionStorage.getItem('tft_sw_reloaded_v5')) {
+        sessionStorage.setItem('tft_sw_reloaded_v5', '1');
         location.reload();
       }
       hadController = true;

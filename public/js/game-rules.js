@@ -189,7 +189,7 @@ export const GOLDEN_LAWS = [
   { n: '01', title: 'HP, Gold & Time are ONE currency', body: 'Early HP is cheap (Stage 2 base = 2 dmg). Bleeding to hit 50g fast is fine; bleeding while holding 30g + 4 loose components goes 8th.' },
   { n: '02', title: 'Never sit on 3+ loose components', body: 'BiS is a myth. Slam flexible tank/utility items (Sunfire, Warmog, Gargoyle, Crownguard, Evenshroud, Spark, Shojin, Red Buff) by 2-2 to save 25+ HP.' },
   { n: '03', title: 'Never mixed-streak (W-L-W-L) Stage 2', body: 'Either commit to 5-win tempo (Lv 4 @ 2-1, Lv 5 @ 2-5, slam) OR clean 5-loss econ (no leveling, hit 10/20/30g fast, still kill 1–2 units).' },
-  { n: '04', title: 'Enforce the "3 + 3 + 2" Item Checklist', body: 'Every winning board needs: 3 items on Main Carry + 3 items on Main Tank + 1 Shred/Sunder (-30% resist) + 1 Anti-Heal (Wound).' },
+  { n: '04', title: 'Enforce the "3 + 3 + 2" Item Hierarchy', body: 'First 6 items: 3 pure DPS on Main Carry + 3 pure Tank on Main Tank. Slam Sunfire early on Main Tank, then move Anti-Heal (Morello/Red) & Shred (Void/Spark) onto a 2nd AoE Caster late!' },
   { n: '05', title: 'Follow the "1 Econ + 2 Combat" Augment Rule', body: 'Taking 2–3 Econ augments makes you rich on Stage 4—and then you lose every Stage 5 fight because opponents took 2 Combat augments.' },
   { n: '06', title: 'Frontline > Backline in Stages 2–4', body: 'A 2★ tank with 2 items buys your 1★ carry 8 extra seconds of DPS. Never put all resources into a carry behind a 1★ paper frontline.' },
   { n: '07', title: 'Never die with 50 gold', body: 'Under 30 HP on Stage 4/5 and unstable? Roll to 0–10g on Lv 8 to scrape a 4th. One 8th erases three 3rd-place games.' },

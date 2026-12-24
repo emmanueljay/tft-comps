@@ -11,7 +11,7 @@ import {
   TFT_STATS_SITES,
   calculateRollOdds,
   getStageCoachAdvice,
-} from './game-rules.js?v=2.1';
+} from './game-rules.js?v=2.2';
 
 const UNLOCK_ICON_URL = 'https://sunderarmor.com/BETA/icon-unlock.png';
 const CORE_COMPONENTS = [
@@ -613,19 +613,25 @@ export function renderBoardCockpit(comp, state, helpers) {
     })
     .join('');
 
-  // 6. Interactive Item Checklist + 3+3+2 Utility Audit + MetaTFT Item Deltas
+  // 6. Interactive Item Checklist + 3+3+2 Utility Audit (Core + 2nd Utility Holder) + Clean MetaTFT Item Deltas
   const uCheck = comp.utilityCheck || { hasShred: false, hasSunder: false, hasWound: false, damageProfile: 'Mixed' };
-  const needsShred = uCheck.damageProfile !== 'AD' && !uCheck.hasShred;
-  const needsSunder = uCheck.damageProfile !== 'AP' && !uCheck.hasSunder;
-  const needsWound = !uCheck.hasWound;
+  const fmtHolder = (h) => (h ? `${h.unit.split(' ')[0]} · ${h.item.replace('Morellonomicon', 'Morello').replace('Sunfire Cape', 'Sunfire').replace('Last Whisper', 'LW').replace('Ionic Spark', 'Spark')}` : '');
 
   const auditPills = [
-    `<span class="audit-pill ${uCheck.hasWound ? 'ok' : 'warn'}">${uCheck.hasWound ? '✓ Anti-Heal' : '⚠️ Add Wound (Sunfire/Morello/Red)'}</span>`,
+    uCheck.hasWound
+      ? `<span class="audit-pill ok">✓ Anti-Heal (${esc(fmtHolder(uCheck.woundHolder))})</span>`
+      : `<span class="audit-pill warn">⚠️ Add Anti-Heal (Sunfire early → Morello/Red on 2nd)</span>`,
     uCheck.damageProfile === 'AP'
-      ? `<span class="audit-pill ${uCheck.hasShred ? 'ok' : 'warn'}">${uCheck.hasShred ? '✓ MR Shred' : '⚠️ Add Shred (Ionic/Void)'}</span>`
+      ? uCheck.hasShred
+        ? `<span class="audit-pill ok">✓ MR Shred (${esc(fmtHolder(uCheck.shredHolder))})</span>`
+        : `<span class="audit-pill warn">⚠️ Add MR Shred (Ionic Spark / Void Staff)</span>`
       : uCheck.damageProfile === 'AD'
-        ? `<span class="audit-pill ${uCheck.hasSunder ? 'ok' : 'warn'}">${uCheck.hasSunder ? '✓ Armor Sunder' : '⚠️ Add Sunder (Evenshroud/LW)'}</span>`
-        : `<span class="audit-pill ${uCheck.hasShred || uCheck.hasSunder ? 'ok' : 'warn'}">${uCheck.hasShred || uCheck.hasSunder ? '✓ Resist Break' : '⚠️ Add Spark/Evenshroud'}</span>`,
+        ? uCheck.hasSunder
+          ? `<span class="audit-pill ok">✓ Sunder (${esc(fmtHolder(uCheck.sunderHolder))})</span>`
+          : `<span class="audit-pill warn">⚠️ Add Sunder (Evenshroud / LW)</span>`
+        : uCheck.hasShred || uCheck.hasSunder
+          ? `<span class="audit-pill ok">✓ Resist Break (${esc(fmtHolder(uCheck.sunderHolder || uCheck.shredHolder))})</span>`
+          : `<span class="audit-pill warn">⚠️ Add Spark / Evenshroud</span>`,
   ].join('');
 
   const itemChecklistHtml = comp.completedItems
@@ -685,37 +691,45 @@ export function renderBoardCockpit(comp, state, helpers) {
     })
     .join('');
 
-  // MetaTFT Live 3-Item Delta Builds
+  // MetaTFT Live 3-Item Builds (Sanitized: Standard Craftable Only, Ordered by Role Priority!)
   const metaBuildsHtml =
     st?.metaBuilds?.length > 0
       ? `
         <div class="v2-section">
           <div class="v2-sec-title">
-            <span>📊 Live MetaTFT Top Builds (Item Δ)</span>
-            <span>Negative Δ = Stronger!</span>
+            <span>📊 Live MetaTFT Builds by Priority (Craftable)</span>
+            <span>Main Carry → Main Tank → 2nd Utility</span>
           </div>
+          <div class="mb-explainer">Slam <strong>Sunfire</strong> on Main Tank early; late game put <strong>Anti-Heal (Morello/Red) &amp; Shred (Void/Spark)</strong> on your 2nd AoE unit so Main Carry keeps 3 pure DPS slots.</div>
           <div class="meta-builds-list">
             ${st.metaBuilds
               .map((b) => {
                 const ch = getChamp(b.unit);
                 const dSign = b.delta <= 0 ? '' : '+';
                 const dCls = b.delta <= -0.25 ? 'delta-great' : b.delta <= 0 ? 'delta-good' : 'delta-bad';
+                const isMain = b.roleTag === 'Main Carry' || b.roleTag === 'Main Tank';
                 return `
-                  <div class="meta-build-row">
+                  <div class="meta-build-row ${isMain ? 'is-main-role' : ''}">
                     <div class="mb-unit" data-champ-info="${esc(ch.name)}">
                       ${imgTag(ch.img, ch.fallbackImg, ch.name, `mb-portrait cost-${ch.cost}`)}
-                      <span>${esc(ch.name.split(' ')[0])}</span>
+                      <div class="mb-unit-txt">
+                        <span class="mb-unit-name">${esc(ch.name.split(' ')[0])}</span>
+                        <span class="mb-role-tag ${isMain ? 'role-main' : 'role-sec'}">${esc(b.roleTag || 'Carry')}</span>
+                      </div>
                     </div>
-                    <div class="mb-items">
-                      ${b.items
-                        .map((iName) => {
-                          const it = getItem(iName);
-                          return `<button type="button" class="mb-item-btn" data-item-info="${esc(iName)}" title="${esc(iName)}">${imgTag(it.img, '', iName)}</button>`;
-                        })
-                        .join('')}
+                    <div class="mb-items-col">
+                      <div class="mb-items">
+                        ${b.items
+                          .map((iName) => {
+                            const it = getItem(iName);
+                            return `<button type="button" class="mb-item-btn" data-item-info="${esc(iName)}" title="${esc(iName)}">${imgTag(it.img, '', iName)}</button>`;
+                          })
+                          .join('')}
+                      </div>
+                      ${b.emblemNote ? `<span class="mb-emblem-note">Alt w/ ${esc(b.emblemNote)}</span>` : ''}
                     </div>
                     <div class="mb-stats">
-                      <span class="delta-pill ${dCls}">${dSign}${b.delta.toFixed(2)} Δ</span>
+                      <span class="delta-pill ${dCls}" title="${isMain ? 'Live cluster build delta' : '2nd-unit delta reflects late-game 9+ item high-rolls'}">${dSign}${b.delta.toFixed(2)} Δ</span>
                       <span class="mb-avp">${b.avp.toFixed(2)} AVP</span>
                     </div>
                   </div>
